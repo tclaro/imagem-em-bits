@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Imagem em Bits — como o computador guarda uma imagem</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2b313d;
+    --fg:#e8ebf0; --dim:#9aa3b2; --accent:#5ad1a0; --accent2:#6aa6ff;
+    --warn:#f0b357; --err:#f07a7a;
+    --radius:12px;
+    font-synthesis-weight:none;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:10px 10px max(10px,env(safe-area-inset-bottom)); max-width:760px; margin:0 auto;
+    -webkit-text-size-adjust:100%;
+  }
+  header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  h1{font-size:15px;margin:0;letter-spacing:-.01em;white-space:nowrap}
+  .tabs{display:flex;gap:6px;flex:1;justify-content:flex-end}
+  .tabs button{
+    flex:0 1 110px;padding:6px 8px;min-height:36px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel);color:var(--dim);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .tabs button[aria-selected="true"]{background:var(--panel2);color:var(--fg);border-color:#3c4556}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px;margin-bottom:8px}
+  label,.label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px;font-weight:600}
+  textarea,select{
+    width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:10px;padding:8px;font:inherit;font-size:16px; /* 16px: abaixo disso o iPhone dá zoom ao tocar */
+  }
+  input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:150px}
+  .btn{
+    flex:none;padding:6px 14px;min-height:38px;border-radius:10px;border:none;font:inherit;font-weight:700;
+    cursor:pointer;background:var(--accent);color:#06281c;
+  }
+  .btn.sec{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+  .btn.mini{padding:3px 12px;min-height:32px;font-size:13px;font-weight:600}
+  .btn.stop{background:var(--err);color:#2a0b0b;border-color:transparent}
+  .btn:disabled{opacity:.45;cursor:default}
+  button:focus-visible,canvas:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  .bar{display:flex;align-items:center;gap:8px}
+  .bar select{flex:1;min-width:0;width:auto;min-height:38px;padding:4px 8px}
+  .bar .meta{flex:1;margin:0;line-height:1.35}
+  .meta{font-size:13px;color:var(--dim);margin-top:6px;min-height:18px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .err{color:var(--err)}
+  .hide{display:none !important}
+  .views{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .views .label{margin-bottom:2px}
+  canvas{display:block;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;touch-action:none}
+  .sq{aspect-ratio:1}
+  #photo,#zoom,#grid{cursor:crosshair}
+  #big{height:min(44vh,420px)}
+  #grid{height:min(38vh,340px)}
+  /* linhas de bits: cor do canal, 8 colunas e o valor */
+  .chan{display:grid;grid-template-columns:52px repeat(8,1fr) 48px;gap:3px;align-items:center;margin-top:4px}
+  .chan .tag{font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px}
+  .chan .tag i{width:12px;height:12px;border-radius:3px;border:1px solid #3c4556;flex:none}
+  .chan .val{text-align:right;font-size:14px;font-weight:700}
+  .chan.w{font-size:11px;color:var(--dim);text-align:center;margin-top:0}
+  .bit{
+    min-width:0;height:34px;padding:0;border-radius:7px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--dim);font:inherit;font-weight:700;cursor:pointer;
+  }
+  .bit[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#0b0d11}
+  .swatch{width:38px;height:38px;border-radius:9px;border:1px solid #3c4556;flex:none}
+  .big{font-size:17px;font-weight:700}
+  .sum{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:6px;font-size:14px}
+  .lvl{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:6px 0}
+  .lvl i{display:block;height:100%;width:100%;min-width:2px;background:var(--accent)}
+  .stream{
+    height:92px;overflow-y:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;
+    font-size:16px;line-height:1.5;word-break:break-word;resize:none;display:block;
+  }
+  .stream .done{color:var(--accent)} .stream .on{background:var(--accent2);color:var(--bg);border-radius:4px} .stream .next{color:var(--dim)}
+  details{margin:2px 0 8px}
+  summary{cursor:pointer;color:var(--dim);font-size:13px}
+  details p{font-size:13px;color:var(--dim)}
+  .term{padding:0;border:none;background:none;font:inherit;color:var(--accent2);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+  dialog{
+    width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;
+    padding:14px;background:var(--panel);color:var(--fg);border:1px solid #3c4556;border-radius:var(--radius);
+  }
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h2{flex:1;font-size:16px;line-height:1.3;margin:0}
+  dialog p{font-size:14px;margin:10px 0 0}
+  @media (max-width:420px){
+    h1{font-size:14px} header{gap:6px} .tabs{gap:4px} .tabs button{padding:6px;font-size:13px}
+    .bar .btn:not(.mini){padding:6px 10px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Imagem em Bits</h1>
+  <div class="tabs" role="tablist">
+    <button id="tabSee" role="tab" aria-selected="true" aria-controls="paneSee">Explorar</button>
+    <button id="tabCut" role="tab" aria-selected="false" aria-controls="paneCut">Reduzir</button>
+    <button id="tabMake" role="tab" aria-selected="false" aria-controls="paneMake">Montar</button>
+  </div>
+</header>
+
+<!-- ORIGEM DA IMAGEM: vale para Explorar e Reduzir -->
+<div class="card" id="source">
+  <div class="bar">
+    <button class="btn" id="open">🖼 Abrir</button>
+    <button class="btn sec" id="cam">📷 Câmera</button>
+    <select id="sample" aria-label="Imagem de exemplo">
+      <option value="beach">Exemplo: praia</option>
+      <option value="colors">Exemplo: cores</option>
+      <option value="own" hidden>Sua imagem</option>
+    </select>
+    <input type="file" id="file" accept="image/*" class="hide">
+  </div>
+  <div class="meta" id="srcInfo" role="status">A imagem fica no seu aparelho: nada é enviado.</div>
+</div>
+
+<!-- EXPLORAR -->
+<section id="paneSee" role="tabpanel" aria-labelledby="tabSee">
+  <div class="card">
+    <div class="views">
+      <div><div class="label">Toque na imagem</div>
+        <canvas class="sq" id="photo" role="img" aria-label="Imagem inteira; toque para escolher a região ampliada"></canvas></div>
+      <div><div class="label">Escolha um pixel</div>
+        <canvas class="sq" id="zoom" tabindex="0" role="application" aria-label="Região ampliada, 8 por 8 pixels; use as setas para trocar de pixel"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="bar">
+      <div class="swatch" id="swatch"></div>
+      <div class="meta"><span class="mono big" id="hex" style="color:var(--fg)"></span><br><span id="pos"></span></div>
+      <button class="btn sec mini" id="undo" disabled>Restaurar</button>
+    </div>
+    <div id="chans" class="mono" style="margin-top:6px"></div>
+    <div class="meta">Toque em um bit para virá-lo e veja o pixel mudar.</div>
+  </div>
+</section>
+
+<!-- REDUZIR -->
+<section id="paneCut" class="hide" role="tabpanel" aria-labelledby="tabCut">
+  <div class="card"><canvas id="big" role="img" aria-label="Imagem com a resolução e as cores escolhidas"></canvas></div>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="res">Resolução: <span class="mono" id="resVal"></span></label>
+        <input type="range" id="res" min="3" max="9" value="9">
+      </div>
+      <div>
+        <label for="fmt">Cores</label>
+        <select id="fmt">
+          <option value="rgb24">24 bits: 16,7 milhões de cores</option>
+          <option value="rgb16">16 bits: 65.536 cores</option>
+          <option value="rgb8">8 bits: 256 cores</option>
+          <option value="rgb3">3 bits: 8 cores</option>
+          <option value="gray8">8 bits: 256 tons de cinza</option>
+          <option value="gray4">4 bits: 16 tons de cinza</option>
+          <option value="gray2">2 bits: 4 tons de cinza</option>
+          <option value="gray1">1 bit: preto e branco</option>
+        </select>
+      </div>
+    </div>
+    <div class="sum mono" id="calc"></div>
+    <div class="lvl"><i id="ratio"></i></div>
+    <div class="meta" id="cutInfo"></div>
+  </div>
+</section>
+
+<!-- MONTAR -->
+<section id="paneMake" class="hide" role="tabpanel" aria-labelledby="tabMake">
+  <div class="card">
+    <canvas id="grid" role="img" aria-label="Desenho formado pelos bits; toque em um quadrado para virar o bit"></canvas>
+    <div style="margin-top:8px">
+      <label for="wid">Largura: <span class="mono" id="widVal"></span></label>
+      <input type="range" id="wid" min="4" max="40" value="8">
+    </div>
+    <div class="bar">
+      <button class="btn" id="read">▶ Ler bits</button>
+      <select id="art" aria-label="Desenho">
+        <option value="face">Carinha 8×8</option>
+        <option value="ship">Nave 16×16</option>
+        <option value="mine">Usar a imagem aberta</option>
+        <option value="blank">Em branco 16×16</option>
+        <option value="own" hidden>Seu desenho</option>
+      </select>
+    </div>
+  </div>
+  <div class="card">
+    <label for="bits">Zeros e uns (edite à vontade)</label>
+    <textarea class="stream mono" id="bits" spellcheck="false" autocomplete="off" inputmode="numeric"></textarea>
+    <div class="stream mono hide" id="playing" aria-hidden="true"></div>
+    <div class="meta" id="makeInfo"></div>
+  </div>
+</section>
+
+<details>
+  <summary>Como funciona</summary>
+  <p>Uma imagem digital é uma grade de <button type="button" class="term" data-term="pixel">pixels</button>, e cada pixel é
+  guardado como números. No formato mais comum são três, um para cada cor de luz
+  (<button type="button" class="term" data-term="rgb">RGB</button>): vermelho, verde e azul, de 0 a 255. Cada número ocupa 8
+  <button type="button" class="term" data-term="bit">bits</button>, então o pixel inteiro ocupa 24. O código com
+  <span class="mono">#</span> é a mesma cor escrita em <button type="button" class="term" data-term="hex">hexadecimal</button>.</p>
+  <p>Para diminuir a imagem, há dois caminhos: usar menos pixels (<button type="button" class="term" data-term="res">resolução</button>)
+  ou menos bits em cada um (<button type="button" class="term" data-term="prof">profundidade de cor</button>). O tamanho é uma
+  multiplicação: largura × altura × bits por pixel. Os arquivos JPEG e PNG ficam menores que isso porque usam
+  <button type="button" class="term" data-term="comp">compressão</button>. Para virar <button type="button" class="term" data-term="cinza">tons de cinza</button>,
+  as três cores se juntam em um número só.</p>
+  <p>Na memória não existe grade: os bits formam uma fila única, linha após linha. Quem lê precisa saber a largura para
+  quebrar a fila no lugar certo, e por isso todo arquivo de imagem traz um
+  <button type="button" class="term" data-term="cab">cabeçalho</button>. Mude a largura na aba Montar para ver o que acontece sem ele.
+  A <button type="button" class="term" data-term="sensor">câmera</button> faz o caminho contrário: mede luz e entrega números.
+  A <button type="button" class="term" data-term="kirsch">primeira foto digital</button> tinha 1 bit por pixel.</p>
+</details>
+
+<!-- GLOSSÁRIO: cada .term do "Como funciona" abre o card com o mesmo data-term -->
+<dialog id="termBox" aria-labelledby="termTitle">
+  <div class="bar"><h2 id="termTitle"></h2><button type="button" class="btn sec mini" id="termClose">Fechar</button></div>
+  <div id="termBody"></div>
+</dialog>
+<template data-term="pixel" data-title="Pixel">
+  <p>O menor pedaço de uma imagem digital. O nome vem do inglês <i>picture element</i>, elemento de imagem.</p>
+  <p>Um pixel tem uma cor só. Não há nada menor dentro dele para descobrir: ampliar a imagem mostra quadrados maiores, não mais detalhes.</p>
+</template>
+<template data-term="rgb" data-title="RGB: três luzes">
+  <p>Sigla em inglês para vermelho, verde e azul. Somando essas três luzes em quantidades diferentes, a tela produz as outras cores.</p>
+  <p>Tudo em 0 é preto e tudo em 255 é branco. Vermelho com verde dá amarelo, o que surpreende quem aprendeu com tinta: tinta absorve luz, tela emite.</p>
+  <p>Funciona porque o olho humano tem três tipos de célula sensíveis à cor.</p>
+</template>
+<template data-term="bit" data-title="Bit e byte">
+  <p>Bit é a menor informação possível: 0 ou 1. Um byte são 8 bits, o que dá 256 combinações, de 0 a 255.</p>
+  <p>Cada posição vale o dobro da vizinha à direita: 128, 64, 32, 16, 8, 4, 2 e 1. O valor é a soma das posições em que há 1. Virar o bit do 128 muda muito a cor; virar o do 1 quase não se nota.</p>
+</template>
+<template data-term="hex" data-title="Hexadecimal">
+  <p>Forma de escrever números com 16 símbolos: de 0 a 9 e de A a F. Cada símbolo vale exatamente 4 bits, então um byte cabe em dois.</p>
+  <p>Em <span class="mono">#FFA500</span>, <span class="mono">FF</span> é o vermelho (255), <span class="mono">A5</span> é o verde (165) e <span class="mono">00</span> é o azul (0): um laranja. É assim que as páginas da web indicam cores.</p>
+</template>
+<template data-term="res" data-title="Resolução">
+  <p>Aqui, a quantidade de pixels: largura × altura. Cortar a largura e a altura pela metade deixa a imagem com um quarto dos pixels.</p>
+  <p>Ao reduzir, cada pixel novo é a média da área que ele cobre. O detalhe perdido não volta: ampliar depois só repete ou estima valores.</p>
+</template>
+<template data-term="prof" data-title="Profundidade de cor">
+  <p>Quantos bits cada pixel usa. Cada bit a mais dobra a quantidade de cores: 1 bit dá 2, 8 bits dão 256 e 24 bits dão 16.777.216.</p>
+  <p>Com poucos bits, um degradê suave vira faixas. Veja o céu do exemplo da praia. Em 16 bits, o verde fica com 6 e as outras cores com 5, porque o olho percebe melhor as diferenças no verde.</p>
+  <p>O MSX2, dos anos 80, tinha um modo de 256 cores com 3 bits para o verde, 3 para o vermelho e 2 para o azul: a mesma divisão do modo de 256 cores daqui.</p>
+</template>
+<template data-term="comp" data-title="Compressão">
+  <p>Guardar a mesma imagem em menos bytes. Os tamanhos desta página são sem compressão.</p>
+  <p>O PNG aproveita repetições e devolve cada pixel idêntico. O JPEG descarta detalhes que o olho pouco nota: costuma ficar bem menor em fotos, mas os pixels já não são exatamente os originais.</p>
+</template>
+<template data-term="cinza" data-title="Tons de cinza">
+  <p>Um número só por pixel, o brilho. Ele não é a média simples das três cores, porque o olho não as percebe com a mesma força.</p>
+  <p>A conta daqui é 30% do vermelho, 59% do verde e 11% do azul (arredondados), pesos usados desde a TV em cores para o sinal funcionar também nos aparelhos em preto e branco.</p>
+</template>
+<template data-term="cab" data-title="Cabeçalho">
+  <p>Os primeiros bytes do arquivo, com informações sobre a imagem: o tipo do arquivo, a largura, a altura e quantos bits cada pixel usa.</p>
+  <p>Sem a largura certa, os pixels são os mesmos, mas cada linha começa no lugar errado e o desenho entorta. O arquivo não guarda uma imagem: guarda bits e as instruções para lê-los.</p>
+</template>
+<template data-term="sensor" data-title="Da luz ao número">
+  <p>O sensor da câmera tem milhões de pontos que medem quanta luz chegou. Um conversor transforma cada medida em número.</p>
+  <p>Cada ponto só mede intensidade, não cor. Por isso, na maioria das câmeras, há um filtro vermelho, verde ou azul sobre cada um, e as duas cores que faltam são calculadas a partir dos vizinhos. O arranjo mais comum, o de Bayer, usa o dobro de filtros verdes.</p>
+</template>
+<template data-term="kirsch" data-title="A primeira foto digital">
+  <p>Em 1957, nos Estados Unidos, a equipe de Russell Kirsch construiu um aparelho que digitalizava fotos e o ligou ao computador SEAC. A primeira imagem foi uma foto do filho dele, ainda bebê.</p>
+  <p>Eram 176 × 176 pixels de 1 bit: 30.976 bits, menos de 4 KB. Para imitar, escolha 1 bit na aba Reduzir, com resolução 128 ou 256.</p>
+</template>
+
+<script src="pixels.js"></script>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var P = window.Pixels, MAX = 512; // lado maior da imagem de trabalho
+  var nf = function(n, d){ return n.toLocaleString("pt-BR", {maximumFractionDigits:d||0}); };
+
+  /* ---------- imagem de trabalho ---------- */
+  var src = null;                    // {w,h,data}: a imagem aberta, com até 512 de lado
+  var img = null;                    // {w,h,levels,f}: já com a resolução e as cores escolhidas
+  var sel = {fx:.504, fy:.9};        // pixel escolhido, em fração da imagem, para sobreviver à troca de resolução (começa na bola)
+  var stamp = document.createElement("canvas"); // img em tamanho real; as telas só a ampliam
+
+  function newCanvas(w, h){ var c=document.createElement("canvas"); c.width=w; c.height=h; return c; }
+
+  function setSource(drawable, w, h){
+    var s = P.fit(w, h, MAX), c = newCanvas(s.w, s.h), g = c.getContext("2d", {willReadFrequently:true});
+    g.fillStyle = "#fff"; g.fillRect(0, 0, s.w, s.h); // imagem com transparência ganha fundo branco
+    g.imageSmoothingQuality = "high";
+    g.drawImage(drawable, 0, 0, s.w, s.h);
+    src = {w:s.w, h:s.h, data:g.getImageData(0, 0, s.w, s.h).data};
+    if($("art").value === "mine") $("art").value = "own"; // para dar para escolher de novo com a imagem nova
+    process();
+  }
+
+  function process(){
+    var f = P.FORMATS[$("fmt").value], s = P.fit(src.w, src.h, 1<<$("res").value);
+    img = {w:s.w, h:s.h, f:f, levels:P.quantize(P.shrink(src.data, src.w, src.h, s.w, s.h), f)};
+    $("undo").disabled = true;
+    refresh();
+  }
+
+  function refresh(){
+    stamp.width = img.w; stamp.height = img.h;
+    stamp.getContext("2d").putImageData(new ImageData(P.toRGBA(img.levels, img.f), img.w, img.h), 0, 0);
+    draw();
+  }
+
+  /* ---------- exemplos, desenhados aqui mesmo ---------- */
+  function drawBeach(){
+    var c = newCanvas(512, 384), g = c.getContext("2d"), i;
+    var sky = g.createLinearGradient(0, 0, 0, 230);
+    sky.addColorStop(0, "#27327a"); sky.addColorStop(.55, "#d8628a"); sky.addColorStop(1, "#ffc46b");
+    g.fillStyle = sky; g.fillRect(0, 0, 512, 230);
+    g.fillStyle = "#fff3b8"; g.beginPath(); g.arc(330, 190, 44, 0, 7); g.fill();
+    var sea = g.createLinearGradient(0, 220, 0, 310);
+    sea.addColorStop(0, "#d98a6a"); sea.addColorStop(.25, "#2f7f9e"); sea.addColorStop(1, "#1aa39a");
+    g.fillStyle = sea; g.fillRect(0, 220, 512, 95);
+    g.fillStyle = "rgba(255,240,180,.75)";
+    for(i=0; i<9; i++) g.fillRect(330-34+i*3+(i%2)*6, 226+i*8, 68-i*6-(i%2)*12, 3);
+    var sand = g.createLinearGradient(0, 295, 0, 384);
+    sand.addColorStop(0, "#f2d6a0"); sand.addColorStop(1, "#c99655");
+    g.fillStyle = sand; g.beginPath(); g.moveTo(0, 300); g.quadraticCurveTo(260, 280, 512, 312); g.lineTo(512, 384); g.lineTo(0, 384); g.fill();
+    // coqueiro
+    g.strokeStyle = "#5a3a22"; g.lineWidth = 13; g.lineCap = "round";
+    g.beginPath(); g.moveTo(92, 335); g.quadraticCurveTo(100, 220, 142, 122); g.stroke();
+    g.lineWidth = 11;
+    [[-105,30],[-85,-28],[-20,-62],[55,-50],[100,0],[82,58],[-60,75]].forEach(function(p, k){
+      g.strokeStyle = k%2 ? "#1f7a3d" : "#2e9e4f";
+      g.beginPath(); g.moveTo(142, 122); g.quadraticCurveTo(142+p[0]*.55, 122+p[1]*.6-30, 142+p[0], 122+p[1]); g.stroke();
+    });
+    // guarda-sol e bola
+    g.strokeStyle = "#eee"; g.lineWidth = 5; g.beginPath(); g.moveTo(405, 268); g.lineTo(396, 352); g.stroke();
+    for(i=0; i<6; i++){
+      g.fillStyle = i%2 ? "#ffffff" : "#e0352b";
+      g.beginPath(); g.moveTo(406, 262); g.arc(406, 290, 72, Math.PI*(1+i/6), Math.PI*(1+(i+1)/6)); g.fill();
+    }
+    [["#ffd400",0],["#1668d8",2.09],["#e0352b",4.19]].forEach(function(p){
+      g.fillStyle = p[0]; g.beginPath(); g.moveTo(258, 345); g.arc(258, 345, 21, p[1], p[1]+2.1); g.fill();
+    });
+    return c;
+  }
+  function drawColors(){
+    var c = newCanvas(512, 384), g = c.getContext("2d");
+    ["#ffffff","#ffff00","#00ffff","#00ff00","#ff00ff","#ff0000","#0000ff","#000000"].forEach(function(k, i){
+      g.fillStyle = k; g.fillRect(i*64, 0, 64, 192);
+    });
+    ["#ff0000","#00ff00","#0000ff","#ffffff"].forEach(function(k, i){
+      var d = g.createLinearGradient(0, 0, 512, 0); d.addColorStop(0, "#000"); d.addColorStop(1, k);
+      g.fillStyle = d; g.fillRect(0, 192+i*48, 512, 48);
+    });
+    return c;
+  }
+  function useSample(){
+    stopCam();
+    var c = $("sample").value === "colors" ? drawColors() : drawBeach();
+    say("A imagem fica no seu aparelho: nada é enviado.");
+    setSource(c, c.width, c.height);
+  }
+  $("sample").onchange = useSample;
+  function say(t, bad){ $("srcInfo").textContent = t; $("srcInfo").classList.toggle("err", !!bad); }
+
+  /* ---------- arquivo, colar e arrastar ---------- */
+  function openFile(file){
+    if(!file) return;
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function(){
+      stopCam();
+      $("sample").value = "own";
+      var w = im.naturalWidth || MAX, h = im.naturalHeight || MAX;
+      setSource(im, w, h);
+      say(src.w === w ? "Imagem de "+w+" × "+h+" pixels."
+        : "Original de "+w+" × "+h+" pixels, reduzida para "+src.w+" × "+src.h+".");
+      URL.revokeObjectURL(url);
+    };
+    im.onerror = function(){ URL.revokeObjectURL(url); say("Não consegui abrir esse arquivo como imagem. Tente JPG ou PNG.", true); };
+    im.src = url;
+  }
+  $("open").onclick = function(){ $("file").click(); };
+  $("file").onchange = function(){ openFile(this.files[0]); this.value = ""; };
+  function fromTransfer(t){ return Array.prototype.find.call(t.files, function(f){ return /^image\//.test(f.type); }); }
+  function openHere(f){ if(tab === "make") show("see"); openFile(f); }
+  addEventListener("paste", function(e){ var f = fromTransfer(e.clipboardData); if(f) openHere(f); });
+  addEventListener("dragover", function(e){ e.preventDefault(); });
+  addEventListener("drop", function(e){ e.preventDefault(); var f = fromTransfer(e.dataTransfer); if(f) openHere(f); });
+
+  /* ---------- câmera ---------- */
+  var video = document.createElement("video"), stream = null, asking = 0, lastFrame = 0;
+  video.muted = true; video.playsInline = true;
+  $("cam").onclick = function(){
+    if(stream){ stopCam(); say("Imagem congelada. A câmera foi desligada."); return; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      say("Este navegador só libera a câmera em https ou localhost. Use Abrir.", true); return;
+    }
+    var ask = ++asking;
+    say("Autorize o uso da câmera…");
+    navigator.mediaDevices.getUserMedia({video:{facingMode:"environment", width:{ideal:640}}, audio:false}).then(function(s){
+      if(ask !== asking){ s.getTracks().forEach(function(t){ t.stop(); }); return; } // desistiu enquanto autorizava
+      stream = s; video.srcObject = s;
+      $("cam").textContent = "⏸ Congelar"; $("cam").classList.add("stop");
+      $("sample").value = "own";
+      say("Ao vivo. A imagem não sai do seu aparelho.");
+      return video.play().then(function(){ requestAnimationFrame(frame); });
+    }).catch(function(e){
+      if(ask !== asking) return;
+      stopCam();
+      say(e.name === "NotAllowedError" ? "A câmera foi bloqueada. Libere nas permissões do navegador ou use Abrir."
+        : "Não consegui usar a câmera. Use Abrir.", true);
+    });
+  };
+  function frame(t){
+    if(!stream) return;
+    if(t-lastFrame > 66 && video.readyState >= 2 && video.videoWidth){ // até 15 quadros por segundo
+      lastFrame = t; setSource(video, video.videoWidth, video.videoHeight);
+    }
+    requestAnimationFrame(frame);
+  }
+  function stopCam(){
+    asking++;
+    if(stream) stream.getTracks().forEach(function(t){ t.stop(); });
+    stream = null; video.srcObject = null;
+    $("cam").textContent = "📷 Câmera"; $("cam").classList.remove("stop");
+  }
+  function freeze(){ if(stream){ stopCam(); say("Imagem congelada. A câmera foi desligada."); } }
+  document.addEventListener("visibilitychange", function(){ if(document.hidden) freeze(); });
+
+  /* ---------- telas ---------- */
+  var tab = "see";
+  function show(w){
+    if(w === "make") freeze(); else stopRead();
+    tab = w;
+    [["see","See"],["cut","Cut"],["make","Make"]].forEach(function(t){
+      $("tab"+t[1]).setAttribute("aria-selected", t[0] === w);
+      $("pane"+t[1]).classList.toggle("hide", t[0] !== w);
+    });
+    $("source").classList.toggle("hide", w === "make");
+    draw();
+  }
+  $("tabSee").onclick = function(){ show("see"); };
+  $("tabCut").onclick = function(){ show("cut"); };
+  $("tabMake").onclick = function(){ show("make"); };
+  function draw(){
+    if(tab === "make") drawGrid();
+    else if(tab === "cut") drawCut();
+    else drawSee();
+  }
+  addEventListener("resize", draw);
+
+  // prepara a tela na densidade do aparelho e devolve o contexto em pixels de CSS
+  function canvas(el){
+    var d = window.devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight;
+    var W = Math.round(w*d), H = Math.round(h*d);
+    if(el.width !== W || el.height !== H){ el.width = W; el.height = H; }
+    var g = el.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.imageSmoothingEnabled = false;
+    return {g:g, w:w, h:h};
+  }
+  // retângulo da imagem dentro da tela, centralizado e sem distorcer
+  function place(w, h, W, H){ var k = Math.min(W/w, H/h); return {k:k, x:(W-w*k)/2, y:(H-h*k)/2, w:w*k, h:h*k}; }
+  function paint(el){
+    var c = canvas(el), r = place(img.w, img.h, c.w, c.h);
+    c.g.imageSmoothingEnabled = r.k*(window.devicePixelRatio||1) < 1; // encolhida: suaviza; ampliada: pixels nítidos
+    c.g.drawImage(stamp, r.x, r.y, r.w, r.h);
+    return {g:c.g, r:r};
+  }
+  function frameRect(g, x, y, w, h){
+    g.lineWidth = 3; g.strokeStyle = "#000"; g.strokeRect(x, y, w, h);
+    g.lineWidth = 1.5; g.strokeStyle = "#fff"; g.strokeRect(x, y, w, h);
+  }
+  // arrastar ou tocar: chama fn(x, y) em pixels de CSS a partir do canto da tela
+  function onDrag(el, fn, start){
+    var down = false;
+    var at = function(e){ var b = el.getBoundingClientRect(); fn(e.clientX-b.left-el.clientLeft, e.clientY-b.top-el.clientTop); };
+    el.addEventListener("pointerdown", function(e){
+      if(e.button) return;
+      down = true; try{ el.setPointerCapture(e.pointerId); }catch(_){}
+      if(start) start(); at(e);
+    });
+    el.addEventListener("pointermove", function(e){ if(down) at(e); });
+    ["pointerup","pointercancel"].forEach(function(n){ el.addEventListener(n, function(){ down = false; }); });
+  }
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+  /* ---------- EXPLORAR ---------- */
+  var Z = 8; // a lupa mostra 8 × 8 pixels
+  var win = {x:0, y:0};
+  function selPx(){ return {x:clamp(Math.floor(sel.fx*img.w), 0, img.w-1), y:clamp(Math.floor(sel.fy*img.h), 0, img.h-1)}; }
+  function choose(x, y){
+    sel = {fx:(clamp(x, 0, img.w-1)+.5)/img.w, fy:(clamp(y, 0, img.h-1)+.5)/img.h};
+  }
+  // a lupa só anda quando o pixel escolhido sai dela; tocar na imagem a centraliza
+  function follow(center){
+    var s = selPx(), mx = Math.max(0, img.w-Z), my = Math.max(0, img.h-Z);
+    if(center){ win.x = s.x-Z/2; win.y = s.y-Z/2; }
+    win.x = clamp(clamp(win.x, s.x-Z+1, s.x), 0, mx);
+    win.y = clamp(clamp(win.y, s.y-Z+1, s.y), 0, my);
+  }
+  var shape = "";
+  function drawSee(){
+    var size = img.w+"x"+img.h;
+    follow(size !== shape); shape = size;
+    var p = paint($("photo")), s = selPx(), k = p.r.k;
+    var vw = Math.min(Z, img.w)*k, vh = Math.min(Z, img.h)*k, grow = Math.max(0, 14-Math.max(vw, vh))/2; // moldura visível mesmo com pixels minúsculos
+    frameRect(p.g, p.r.x+win.x*k-grow, p.r.y+win.y*k-grow, vw+grow*2, vh+grow*2);
+
+    var c = canvas($("zoom")), g = c.g, q = c.w/Z;
+    var zw = Math.min(Z, img.w), zh = Math.min(Z, img.h);
+    g.drawImage(stamp, win.x, win.y, zw, zh, 0, 0, zw*q, zh*q);
+    g.strokeStyle = "rgba(128,128,128,.45)"; g.lineWidth = 1; g.beginPath();
+    for(var i=0; i<=zw; i++){ g.moveTo(i*q, 0); g.lineTo(i*q, zh*q); }
+    for(i=0; i<=zh; i++){ g.moveTo(0, i*q); g.lineTo(zw*q, i*q); }
+    g.stroke();
+    frameRect(g, (s.x-win.x)*q+1, (s.y-win.y)*q+1, q-2, q-2);
+    drawBits(s);
+  }
+  onDrag($("photo"), function(x, y){
+    var el = $("photo"), r = place(img.w, img.h, el.clientWidth, el.clientHeight);
+    choose(Math.floor((x-r.x)/r.k), Math.floor((y-r.y)/r.k)); follow(true); drawSee();
+  });
+  onDrag($("zoom"), function(x, y){
+    var q = $("zoom").clientWidth/Z;
+    choose(win.x+clamp(Math.floor(x/q), 0, Z-1), win.y+clamp(Math.floor(y/q), 0, Z-1)); drawSee();
+  });
+  $("zoom").onkeydown = function(e){
+    var d = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[e.key];
+    if(!d) return;
+    e.preventDefault(); var s = selPx(); choose(s.x+d[0], s.y+d[1]); drawSee();
+  };
+
+  var RGB = [["Verm.","#ff7b7b"],["Verde","#5ad17a"],["Azul","#7aa8ff"]], GRAY = [["Cinza","#d5dae3"]];
+  var rows = [], builtFor = null;
+  // as linhas só são refeitas quando o formato muda, para o foco do teclado não se perder
+  function buildBits(){
+    builtFor = img.f; rows = [];
+    var box = $("chans"); box.replaceChildren();
+    var names = img.f.length === 1 ? GRAY : RGB, lastBits = 0;
+    img.f.forEach(function(bits, ch){
+      if(bits !== lastBits){ // pesos de cada posição
+        var h = document.createElement("div"); h.className = "chan w"; h.appendChild(document.createElement("span"));
+        for(var i=0; i<8; i++){ var t = document.createElement("span"); t.textContent = i < bits ? 1<<(bits-1-i) : ""; h.appendChild(t); }
+        box.appendChild(h); lastBits = bits;
+      }
+      var r = document.createElement("div"); r.className = "chan"; r.style.setProperty("--c", names[ch][1]);
+      var tag = document.createElement("span"), dot = document.createElement("i"); tag.className = "tag";
+      tag.append(dot, names[ch][0]); r.appendChild(tag);
+      var btns = [];
+      for(var k=0; k<8; k++){
+        if(k >= bits){ r.appendChild(document.createElement("span")); continue; }
+        var b = document.createElement("button"); b.type = "button"; b.className = "bit";
+        b.setAttribute("aria-label", names[ch][0]+", bit que vale "+(1<<(bits-1-k)));
+        b.onclick = flip.bind(null, ch, 1<<(bits-1-k));
+        r.appendChild(b); btns.push(b);
+      }
+      var v = document.createElement("span"); v.className = "val"; r.appendChild(v);
+      box.appendChild(r); rows.push({dot:dot, btns:btns, val:v, bits:bits});
+    });
+  }
+  function drawBits(s){
+    if(builtFor !== img.f) buildBits();
+    var i = s.y*img.w+s.x, n = img.f.length, rgb = P.color(img.levels, i, img.f);
+    $("swatch").style.background = $("hex").textContent = P.hex(rgb);
+    $("pos").textContent = "Pixel: coluna "+s.x+", linha "+s.y;
+    rows.forEach(function(r, ch){
+      var v = img.levels[i*n+ch], b = P.toBits(v, r.bits), light = P.fromLevel(v, r.bits);
+      r.btns.forEach(function(el, k){ el.textContent = b[k]; el.setAttribute("aria-pressed", b[k] === "1"); });
+      r.val.textContent = r.bits === 8 ? v : v+"/"+((1<<r.bits)-1);
+      r.dot.style.background = n === 1 ? P.hex(rgb) : P.hex([0,1,2].map(function(k){ return k === ch ? light : 0; }));
+    });
+  }
+  function flip(ch, weight){
+    freeze(); // ao vivo, o próximo quadro apagaria a mudança
+    var s = selPx();
+    img.levels[(s.y*img.w+s.x)*img.f.length+ch] ^= weight;
+    $("undo").disabled = false;
+    refresh();
+  }
+  $("undo").onclick = process;
+
+  /* ---------- REDUZIR ---------- */
+  $("res").oninput = $("fmt").onchange = process;
+  function size(b){ return b < 1024 ? nf(b)+(b === 1 ? " byte" : " bytes") : nf(b/1024, 1)+" KB"; }
+  function duration(s){
+    if(s < 60) return nf(Math.max(1, s))+" s";
+    if(s < 3600) return nf(s/60)+" min";
+    return nf(s/3600, 1)+" h";
+  }
+  function drawCut(){
+    paint($("big"));
+    var bits = P.bpp(img.f), b = P.bytes(img.w, img.h, img.f), full = P.bytes(src.w, src.h, P.FORMATS.rgb24), pc = b/full*100;
+    $("resVal").textContent = img.w+" × "+img.h;
+    $("calc").innerHTML = "<span>"+img.w+" × "+img.h+" × "+bits+(bits === 1 ? " bit" : " bits")+"</span><span>= "+nf(img.w*img.h*bits)+" bits</span><b>= "+size(b)+"</b>";
+    $("ratio").style.width = pc+"%";
+    $("cutInfo").textContent = (pc >= 100 ? "Tamanho máximo" : (pc < .1 ? "Menos de 0,1" : nf(pc, 1))+"% do máximo")
+      +". Por som, no Datacorder (~15 bytes/s), levaria "+duration(b/14.8)+".";
+  }
+
+  /* ---------- MONTAR ---------- */
+  var ART = {
+    face: [8, "0011110001000010101001011000000110100101100110010100001000111100"],
+    ship: [16, ["0000000110000000","0000000110000000","0000001111000000","0000001111000000","0000011001100000","0000011001100000",
+      "0000111111110000","0000111111110000","0001111111111000","0011111111111100","0111110110111110","1111100110011111",
+      "1110000110000111","1100001111000011","0000001001000000","0000010000100000"].join("")],
+    blank: [16, new Array(257).join("0")]
+  };
+  var LIMIT = 1600, bits = "", wid = 8, reading = null; // reading: {n, start, rate}
+  function setBits(s, w){
+    stopRead(); bits = s; if(w){ wid = w; $("wid").value = w; }
+    writeBits(); drawGrid();
+  }
+  // grupos de 8 = bytes; não quebra por linha de propósito, porque o arquivo também não quebra
+  function groups(s){ return s.replace(/(.{8})(?=.)/g, "$1 "); }
+  function writeBits(){ $("bits").value = groups(bits); }
+  $("art").onchange = function(){
+    var v = this.value;
+    if(v === "own") return;
+    if(v !== "mine"){ setBits(ART[v][1], ART[v][0]); return; }
+    var s = P.fit(src.w, src.h, 32), f = P.FORMATS.gray1;
+    setBits(Array.from(P.quantize(P.shrink(src.data, src.w, src.h, s.w, s.h), f)).join(""), Math.max(4, s.w));
+  };
+  $("bits").oninput = function(){
+    var clean = this.value.replace(/[^01]/g, "");
+    bits = clean.slice(0, LIMIT); $("art").value = "own"; drawGrid();
+    if(clean.length > LIMIT) writeBits();
+  };
+  $("bits").onblur = writeBits;
+  $("wid").oninput = function(){ wid = +this.value; drawGrid(); };
+
+  function gridPlace(W, H){ return place(wid, Math.max(1, Math.ceil(bits.length/wid)), W, H); }
+  function drawGrid(){
+    var c = canvas($("grid")), g = c.g, n = bits.length, h = Math.ceil(n/wid), r = gridPlace(c.w, c.h), k = r.k;
+    var upto = reading ? reading.n : n, i, x, y;
+    for(i=0; i<n; i++){
+      x = r.x+(i%wid)*k; y = r.y+Math.floor(i/wid)*k;
+      g.fillStyle = i >= upto ? "#1e222b" : bits[i] === "1" ? "#fff" : "#000";
+      g.fillRect(x, y, k+.3, k+.3);
+    }
+    if(k >= 5){
+      g.strokeStyle = "rgba(128,128,128,.45)"; g.lineWidth = 1; g.beginPath();
+      for(i=0; i<=wid; i++){ g.moveTo(r.x+i*k, r.y); g.lineTo(r.x+i*k, r.y+r.h); }
+      for(i=0; i<=h; i++){ g.moveTo(r.x, r.y+i*k); g.lineTo(r.x+r.w, r.y+i*k); }
+      g.stroke();
+    }
+    if(k >= 15){
+      g.font = "600 "+Math.min(15, k*.5)+"px ui-monospace,Consolas,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      for(i=0; i<upto; i++){
+        g.fillStyle = bits[i] === "1" ? "#777" : "#8a8f99";
+        g.fillText(bits[i], r.x+(i%wid+.5)*k, r.y+(Math.floor(i/wid)+.5)*k);
+      }
+    }
+    if(reading && upto > 0 && upto <= n){ i = upto-1; g.lineWidth = 2; g.strokeStyle = "#6aa6ff"; g.strokeRect(r.x+(i%wid)*k, r.y+Math.floor(i/wid)*k, k, k); }
+    $("widVal").textContent = wid+" pixels";
+    var rest = n%wid;
+    $("makeInfo").textContent = !n ? "Digite zeros e uns para começar."
+      : nf(n)+(n === 1 ? " bit = " : " bits = ")+size(Math.ceil(n/8))+" · "+wid+" × "+h+(rest ? " (a última linha ficou incompleta)" : "");
+    $("read").disabled = !n;
+  }
+  // tocar vira o bit; arrastar pinta com o valor do primeiro
+  var brush = null;
+  onDrag($("grid"), function(x, y){
+    var el = $("grid"), r = gridPlace(el.clientWidth, el.clientHeight);
+    var cx = Math.floor((x-r.x)/r.k), cy = Math.floor((y-r.y)/r.k), i = cy*wid+cx;
+    if(cx < 0 || cx >= wid || cy < 0 || i >= bits.length) return;
+    if(brush === null) brush = bits[i] === "1" ? "0" : "1";
+    if(bits[i] === brush) return;
+    bits = bits.slice(0, i)+brush+bits.slice(i+1);
+    $("art").value = "own"; writeBits(); drawGrid();
+  }, function(){ stopRead(); brush = null; });
+
+  $("read").onclick = function(){
+    if(reading){ stopRead(); drawGrid(); return; }
+    writeBits();
+    // 8 bits por segundo, como o ultra-lento do Datacorder; desenhos grandes aceleram para caber em 20 s
+    reading = {n:0, start:performance.now(), rate:Math.max(8, bits.length/20)};
+    $("read").textContent = "■ Parar"; $("read").classList.add("stop");
+    $("bits").classList.add("hide"); $("playing").classList.remove("hide");
+    $("playing").innerHTML = '<span class="done"></span><span class="on"></span><span class="next"></span>';
+    requestAnimationFrame(step);
+  };
+  function step(t){
+    if(!reading) return;
+    var n = Math.floor((t-reading.start)/1000*reading.rate)+1;
+    if(n > bits.length){ stopRead(); drawGrid(); return; }
+    if(n !== reading.n && n > 0){
+      reading.n = n;
+      var all = groups(bits), at = n-1+Math.floor((n-1)/8), s = $("playing").children;
+      s[0].textContent = all.slice(0, at); s[1].textContent = all[at]; s[2].textContent = all.slice(at+1);
+      var box = $("playing"), on = s[1].getBoundingClientRect(), b = box.getBoundingClientRect();
+      if(on.bottom > b.bottom-8) box.scrollTop += on.bottom-b.bottom+32;
+      drawGrid();
+    }
+    requestAnimationFrame(step);
+  }
+  function stopRead(){
+    if(!reading) return;
+    reading = null;
+    $("read").textContent = "▶ Ler bits"; $("read").classList.remove("stop");
+    $("bits").classList.remove("hide"); $("playing").classList.add("hide");
+  }
+
+  /* ---------- cards de termos ---------- */
+  var termBox = $("termBox");
+  document.querySelectorAll("button.term").forEach(function(b){
+    b.onclick = function(){
+      var t = document.querySelector('template[data-term="'+b.dataset.term+'"]');
+      $("termTitle").textContent = t.dataset.title;
+      $("termBody").replaceChildren(t.content.cloneNode(true));
+      termBox.showModal();
+      termBox.scrollTop = 0;
+    };
+  });
+  $("termClose").onclick = function(){ termBox.close(); };
+  // toque no fundo escuro: o alvo é o próprio dialog, mas fora do retângulo dele
+  termBox.onclick = function(e){
+    var r = termBox.getBoundingClientRect();
+    if(e.target === termBox && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)) termBox.close();
+  };
+
+  if("serviceWorker" in navigator && window.isSecureContext && /^http/.test(location.protocol)){
+    navigator.serviceWorker.register("sw.js").catch(function(e){ console.warn("Sem modo offline:", e); });
+  }
+
+  // o navegador pode restaurar os controles ao recarregar: começar sempre do mesmo ponto
+  $("sample").value = "beach"; $("res").value = 9; $("fmt").value = "rgb24"; $("art").value = "face";
+  setBits(ART.face[1], ART.face[0]);
+  useSample();
+  show("see");
+})();
+</script>
+</body>
+</html>
