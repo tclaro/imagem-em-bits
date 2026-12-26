@@ -71,6 +71,13 @@
     color:var(--dim);font:inherit;font-weight:700;cursor:pointer;
   }
   .bit[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#0b0d11}
+  .pal{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+  .pal.many{grid-template-columns:repeat(8,1fr)}
+  .pal button{height:34px;padding:0;border-radius:7px;border:1px solid #3c4556;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .pal button[aria-pressed="true"]{outline:2px solid var(--fg);outline-offset:1px}
+  .sw{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:var(--fg);font-size:14px;cursor:pointer}
+  .sw input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+  .sw:has(:disabled){opacity:.45;cursor:default}
   .swatch{width:38px;height:38px;border-radius:9px;border:1px solid #3c4556;flex:none}
   .big{font-size:17px;font-weight:700}
   .sum{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:6px;font-size:14px}
@@ -141,7 +148,8 @@
       <button class="btn sec mini" id="undo" disabled>Restaurar</button>
     </div>
     <div id="chans" class="mono" style="margin-top:6px"></div>
-    <div class="meta">Toque em um bit para virá-lo e veja o pixel mudar.</div>
+    <div id="pal" class="pal mono hide"></div>
+    <div class="meta" id="hint"></div>
   </div>
 </section>
 
@@ -157,17 +165,17 @@
       <div>
         <label for="fmt">Cores</label>
         <select id="fmt">
-          <option value="rgb24">24 bits: 16,7 milhões de cores</option>
+          <option value="rgb24">24 bits: True Color</option>
           <option value="rgb16">16 bits: 65.536 cores</option>
           <option value="rgb8">8 bits: 256 cores</option>
-          <option value="rgb3">3 bits: 8 cores</option>
           <option value="gray8">8 bits: 256 tons de cinza</option>
-          <option value="gray4">4 bits: 16 tons de cinza</option>
-          <option value="gray2">2 bits: 4 tons de cinza</option>
+          <option value="ega4">4 bits: EGA, 16 cores</option>
+          <option value="cga2">2 bits: CGA, 4 cores</option>
           <option value="gray1">1 bit: preto e branco</option>
         </select>
       </div>
     </div>
+    <label class="sw"><input type="checkbox" id="dots">Pontilhado (imita os tons que faltam)</label>
     <div class="sum mono" id="calc"></div>
     <div class="lvl"><i id="ratio"></i></div>
     <div class="meta" id="cutInfo"></div>
@@ -178,17 +186,31 @@
 <section id="paneMake" class="hide" role="tabpanel" aria-labelledby="tabMake">
   <div class="card">
     <canvas id="grid" role="img" aria-label="Desenho formado pelos bits; toque em um quadrado para virar o bit"></canvas>
-    <div style="margin-top:8px">
-      <label for="wid">Largura: <span class="mono" id="widVal"></span></label>
-      <input type="range" id="wid" min="4" max="40" value="8">
+    <div id="paint" class="pal mono hide" aria-label="Cor do pincel"></div>
+    <div class="row" style="margin-top:8px">
+      <div>
+        <label for="wid">Largura: <span class="mono" id="widVal"></span></label>
+        <input type="range" id="wid" min="4" max="40" value="8">
+      </div>
+      <div>
+        <label for="depth">Bits por pixel</label>
+        <select id="depth">
+          <option value="1">1: preto e branco</option>
+          <option value="2">2: CGA</option>
+          <option value="4">4: EGA</option>
+        </select>
+      </div>
     </div>
-    <div class="bar">
+    <div class="bar" style="margin-top:8px">
       <button class="btn" id="read">▶ Ler bits</button>
       <select id="art" aria-label="Desenho">
-        <option value="face">Carinha 8×8</option>
-        <option value="ship">Nave 16×16</option>
+        <option value="face">Carinha, 1 bit</option>
+        <option value="ship">Nave, 1 bit</option>
+        <option value="line">Linha de 5 pixels, CGA</option>
+        <option value="cone">Sorvete, CGA</option>
+        <option value="house">Casa, EGA</option>
         <option value="mine">Usar a imagem aberta</option>
-        <option value="blank">Em branco 16×16</option>
+        <option value="blank">Em branco</option>
         <option value="own" hidden>Seu desenho</option>
       </select>
     </div>
@@ -208,14 +230,19 @@
   (<button type="button" class="term" data-term="rgb">RGB</button>): vermelho, verde e azul, de 0 a 255. Cada número ocupa 8
   <button type="button" class="term" data-term="bit">bits</button>, então o pixel inteiro ocupa 24. O código com
   <span class="mono">#</span> é a mesma cor escrita em <button type="button" class="term" data-term="hex">hexadecimal</button>.</p>
+  <p>Com 2 ou 4 bits por pixel não dá para guardar três quantidades de luz. O número vira a posição da cor em uma tabela,
+  a <button type="button" class="term" data-term="paleta">paleta</button>. Era assim nos padrões
+  <button type="button" class="term" data-term="cga">CGA</button>, de 4 cores, e
+  <button type="button" class="term" data-term="ega">EGA</button>, de 16. Para imitar os tons que faltam, usa-se o
+  <button type="button" class="term" data-term="dots">pontilhado</button>.</p>
   <p>Para diminuir a imagem, há dois caminhos: usar menos pixels (<button type="button" class="term" data-term="res">resolução</button>)
   ou menos bits em cada um (<button type="button" class="term" data-term="prof">profundidade de cor</button>). O tamanho é uma
   multiplicação: largura × altura × bits por pixel. Os arquivos JPEG e PNG ficam menores que isso porque usam
   <button type="button" class="term" data-term="comp">compressão</button>. Para virar <button type="button" class="term" data-term="cinza">tons de cinza</button>,
   as três cores se juntam em um número só.</p>
-  <p>Na memória não existe grade: os bits formam uma fila única, linha após linha. Quem lê precisa saber a largura para
-  quebrar a fila no lugar certo, e por isso todo arquivo de imagem traz um
-  <button type="button" class="term" data-term="cab">cabeçalho</button>. Mude a largura na aba Montar para ver o que acontece sem ele.
+  <p>Na memória não existe grade: os bits formam uma fila única, linha após linha. Quem lê precisa saber a largura e
+  quantos bits cada pixel usa para cortar a fila no lugar certo, e por isso todo arquivo de imagem traz um
+  <button type="button" class="term" data-term="cab">cabeçalho</button>. Mude um dos dois na aba Montar para ver o que acontece quando ele está errado.
   A <button type="button" class="term" data-term="sensor">câmera</button> faz o caminho contrário: mede luz e entrega números.
   A <button type="button" class="term" data-term="kirsch">primeira foto digital</button> tinha 1 bit por pixel.</p>
 </details>
@@ -251,6 +278,24 @@
   <p>Com poucos bits, um degradê suave vira faixas. Veja o céu do exemplo da praia. Em 16 bits, o verde fica com 6 e as outras cores com 5, porque o olho percebe melhor as diferenças no verde.</p>
   <p>O MSX2, dos anos 80, tinha um modo de 256 cores com 3 bits para o verde, 3 para o vermelho e 2 para o azul: a mesma divisão do modo de 256 cores daqui.</p>
 </template>
+<template data-term="paleta" data-title="Paleta de cores">
+  <p>Uma tabela que associa cada número a uma cor. O pixel guarda só o número, e quem desenha consulta a tabela.</p>
+  <p>O número não diz quanta luz há: na CGA daqui, 1 é ciano e 2 é magenta, e 2 não é “mais” que 1. Trocando a tabela, os mesmos bits aparecem com outras cores.</p>
+  <p>Imagens GIF usam paleta até hoje, com até 256 cores escolhidas para cada imagem.</p>
+</template>
+<template data-term="cga" data-title="CGA: 4 cores">
+  <p>Padrão de vídeo colorido lançado pela IBM em 1981. No modo de 320 × 200, cada pixel tem 2 bits: 4 cores por vez.</p>
+  <p>As cores vinham em conjuntos prontos. O daqui é o mais lembrado: <span class="mono">00</span> preto, <span class="mono">01</span> ciano, <span class="mono">10</span> magenta e <span class="mono">11</span> branco. Outro tinha verde, vermelho e amarelo. O programa escolhia o conjunto e a cor <span class="mono">00</span>, mas não as outras três uma a uma.</p>
+</template>
+<template data-term="ega" data-title="EGA: 16 cores">
+  <p>Sucessor do CGA, lançado pela IBM em 1984. Com 4 bits por pixel, mostra 16 cores ao mesmo tempo.</p>
+  <p>Com o monitor adequado, cada uma podia ser escolhida entre 64. Esta página usa as 16 cores padrão.</p>
+  <p>A placa de vídeo, o monitor e o programa precisavam ser compatíveis com o padrão.</p>
+</template>
+<template data-term="dots" data-title="Pontilhado (dithering)">
+  <p>Mistura pontos das cores disponíveis para imitar uma que não existe. Pontos pretos mais juntos parecem cinza-escuro; mais separados, cinza-claro. De perto não há cinza nenhum, e a lupa da aba Explorar prova isso.</p>
+  <p>Aqui, a diferença entre a cor desejada e a usada é repassada aos pixels vizinhos. O método é de Floyd e Steinberg, da década de 1970. Jornais fazem algo parecido com pontos de tinta.</p>
+</template>
 <template data-term="comp" data-title="Compressão">
   <p>Guardar a mesma imagem em menos bytes. Os tamanhos desta página são sem compressão.</p>
   <p>O PNG aproveita repetições e devolve cada pixel idêntico. O JPEG descarta detalhes que o olho pouco nota: costuma ficar bem menor em fotos, mas os pixels já não são exatamente os originais.</p>
@@ -260,7 +305,7 @@
   <p>A conta daqui é 30% do vermelho, 59% do verde e 11% do azul (arredondados), pesos usados desde a TV em cores para o sinal funcionar também nos aparelhos em preto e branco.</p>
 </template>
 <template data-term="cab" data-title="Cabeçalho">
-  <p>Os primeiros bytes do arquivo, com informações sobre a imagem: o tipo do arquivo, a largura, a altura e quantos bits cada pixel usa.</p>
+  <p>Os primeiros bytes do arquivo, com informações sobre a imagem: o tipo do arquivo, a largura, a altura e quantos bits cada pixel usa. Quando há paleta, ela também vai junto.</p>
   <p>Sem a largura certa, os pixels são os mesmos, mas cada linha começa no lugar errado e o desenho entorta. O arquivo não guarda uma imagem: guarda bits e as instruções para lê-los.</p>
 </template>
 <template data-term="sensor" data-title="Da luz ao número">
@@ -298,10 +343,15 @@
     process();
   }
 
+  function canDot(f){ return P.bpp(f) <= 4; } // com mais bits, a diferença quase não aparece
+  function convert(s, f){
+    return P.quantize(P.shrink(src.data, src.w, src.h, s.w, s.h), f, $("dots").checked && canDot(f) ? s.w : 0);
+  }
   function process(){
     var f = P.FORMATS[$("fmt").value], s = P.fit(src.w, src.h, 1<<$("res").value);
-    img = {w:s.w, h:s.h, f:f, levels:P.quantize(P.shrink(src.data, src.w, src.h, s.w, s.h), f)};
+    img = {w:s.w, h:s.h, f:f, levels:convert(s, f)};
     $("undo").disabled = true;
+    $("dots").disabled = !canDot(f);
     refresh();
   }
 
@@ -532,13 +582,30 @@
     e.preventDefault(); var s = selPx(); choose(s.x+d[0], s.y+d[1]); drawSee();
   };
 
-  var RGB = [["Verm.","#ff7b7b"],["Verde","#5ad17a"],["Azul","#7aa8ff"]], GRAY = [["Cinza","#d5dae3"]];
-  var rows = [], builtFor = null;
+  var RGB = [["Verm.","#ff7b7b"],["Verde","#5ad17a"],["Azul","#7aa8ff"]], GRAY = [["Cinza","#d5dae3"]], INDEX = [["Nº","#f0b357"]];
+  var rows = [], builtFor = null, seePal = null;
+  // botões com as cores da paleta e o número de cada uma em binário; devolve a função que marca a atual
+  function buildPalette(box, f, pick){
+    box.replaceChildren(); box.classList.toggle("hide", !f.palette);
+    if(!f.palette) return function(){};
+    box.classList.toggle("many", f.palette.length > 4);
+    var list = f.palette.map(function(c, i){
+      var b = document.createElement("button"); b.type = "button"; b.textContent = P.toBits(i, f[0]);
+      b.style.background = P.hex(c); b.style.color = ink(c);
+      b.setAttribute("aria-label", "Cor "+i+", "+P.hex(c)); b.onclick = function(){ pick(i); };
+      box.appendChild(b); return b;
+    });
+    return function(now){ list.forEach(function(b, i){ b.setAttribute("aria-pressed", i === now); }); };
+  }
+  function ink(c){ return 0.299*c[0]+0.587*c[1]+0.114*c[2] > 110 ? "#000" : "#fff"; }
   // as linhas só são refeitas quando o formato muda, para o foco do teclado não se perder
   function buildBits(){
     builtFor = img.f; rows = [];
     var box = $("chans"); box.replaceChildren();
-    var names = img.f.length === 1 ? GRAY : RGB, lastBits = 0;
+    var pal = img.f.palette, names = pal ? INDEX : img.f.length === 1 ? GRAY : RGB, lastBits = 0;
+    seePal = buildPalette($("pal"), img.f, function(i){ setLevel(0, i); });
+    $("hint").textContent = pal ? "O número não é quantidade de luz: é a posição da cor na paleta."
+      : "Toque em um bit para virá-lo e veja o pixel mudar.";
     img.f.forEach(function(bits, ch){
       if(bits !== lastBits){ // pesos de cada posição
         var h = document.createElement("div"); h.className = "chan w"; h.appendChild(document.createElement("span"));
@@ -565,24 +632,28 @@
     var i = s.y*img.w+s.x, n = img.f.length, rgb = P.color(img.levels, i, img.f);
     $("swatch").style.background = $("hex").textContent = P.hex(rgb);
     $("pos").textContent = "Pixel: coluna "+s.x+", linha "+s.y;
+    seePal(img.levels[i*n]);
     rows.forEach(function(r, ch){
-      var v = img.levels[i*n+ch], b = P.toBits(v, r.bits), light = P.fromLevel(v, r.bits);
+      var v = img.levels[i*n+ch], b = P.toBits(v, r.bits), light = n === 1 ? 0 : P.fromLevel(v, r.bits);
       r.btns.forEach(function(el, k){ el.textContent = b[k]; el.setAttribute("aria-pressed", b[k] === "1"); });
-      r.val.textContent = r.bits === 8 ? v : v+"/"+((1<<r.bits)-1);
+      r.val.textContent = r.bits === 8 || img.f.palette ? v : v+"/"+((1<<r.bits)-1);
       r.dot.style.background = n === 1 ? P.hex(rgb) : P.hex([0,1,2].map(function(k){ return k === ch ? light : 0; }));
     });
   }
   function flip(ch, weight){
+    var s = selPx(); setLevel(ch, img.levels[(s.y*img.w+s.x)*img.f.length+ch] ^ weight);
+  }
+  function setLevel(ch, v){
     freeze(); // ao vivo, o próximo quadro apagaria a mudança
     var s = selPx();
-    img.levels[(s.y*img.w+s.x)*img.f.length+ch] ^= weight;
+    img.levels[(s.y*img.w+s.x)*img.f.length+ch] = v;
     $("undo").disabled = false;
     refresh();
   }
   $("undo").onclick = process;
 
   /* ---------- REDUZIR ---------- */
-  $("res").oninput = $("fmt").onchange = process;
+  $("res").oninput = $("fmt").onchange = $("dots").onchange = process;
   function size(b){ return b < 1024 ? nf(b)+(b === 1 ? " byte" : " bytes") : nf(b/1024, 1)+" KB"; }
   function duration(s){
     if(s < 60) return nf(Math.max(1, s))+" s";
@@ -600,28 +671,49 @@
   }
 
   /* ---------- MONTAR ---------- */
+  function pack(digits, d){ return digits.replace(/ /g, "").split("").map(function(c){ return P.toBits(parseInt(c, 16), d); }).join(""); }
+  var DEPTH = {1:P.FORMATS.gray1, 2:P.FORMATS.cga2, 4:P.FORMATS.ega4};
+  // [largura, bits, bits por pixel]
   var ART = {
-    face: [8, "0011110001000010101001011000000110100101100110010100001000111100"],
+    line: [5, pack("00123", 2), 2],
+    cone: [8, pack("00022000 00232200 02222220 02222320 33333333 01111110 00111100 00011000", 2), 2],
+    house: [8, pack("99999EE9 99949EE9 99444999 94444499 9FFFFF99 9F6FBF99 AF6FFFAA 22222222", 4), 4],
+    face: [8, "0011110001000010101001011000000110100101100110010100001000111100", 1],
     ship: [16, ["0000000110000000","0000000110000000","0000001111000000","0000001111000000","0000011001100000","0000011001100000",
       "0000111111110000","0000111111110000","0001111111111000","0011111111111100","0111110110111110","1111100110011111",
-      "1110000110000111","1100001111000011","0000001001000000","0000010000100000"].join("")],
-    blank: [16, new Array(257).join("0")]
+      "1110000110000111","1100001111000011","0000001001000000","0000010000100000"].join(""), 1]
   };
-  var LIMIT = 1600, bits = "", wid = 8, reading = null; // reading: {n, start, rate}
-  function setBits(s, w){
-    stopRead(); bits = s; if(w){ wid = w; $("wid").value = w; }
+  var LIMIT = 4096, bits = "", wid = 8, depth = 1, ink4 = 1, paintPal = null, reading = null; // reading: {n, start, rate}
+  function setBits(s, w, d){
+    stopRead(); bits = s; wid = w; $("wid").value = w; setDepth(d);
     writeBits(); drawGrid();
   }
-  // grupos de 8 = bytes; não quebra por linha de propósito, porque o arquivo também não quebra
-  function groups(s){ return s.replace(/(.{8})(?=.)/g, "$1 "); }
+  function setDepth(d){
+    depth = d; $("depth").value = d; ink4 = Math.min(ink4, (1<<d)-1);
+    var mark = buildPalette($("paint"), DEPTH[d], function(i){ ink4 = i; mark(i); });
+    mark(ink4);
+  }
+  // com 1 bit por pixel, grupos de 8 = bytes; com mais, um grupo por pixel
+  // não quebra por linha de propósito, porque o arquivo também não quebra
+  function gap(){ return depth === 1 ? 8 : depth; }
+  function groups(s){ return s.replace(new RegExp("(.{"+gap()+"})(?=.)", "g"), "$1 "); }
   function writeBits(){ $("bits").value = groups(bits); }
   $("art").onchange = function(){
     var v = this.value;
     if(v === "own") return;
-    if(v !== "mine"){ setBits(ART[v][1], ART[v][0]); return; }
-    var s = P.fit(src.w, src.h, 32), f = P.FORMATS.gray1;
-    setBits(Array.from(P.quantize(P.shrink(src.data, src.w, src.h, s.w, s.h), f)).join(""), Math.max(4, s.w));
+    if(ART[v]){ setBits(ART[v][1], ART[v][0], ART[v][2]); return; }
+    if(v === "blank"){ var side = depth === 1 ? 16 : 8; setBits(new Array(side*side*depth+1).join("0"), side, depth); return; }
+    var s = P.fit(src.w, src.h, 32);
+    s.w = Math.max(4, s.w); // a menor largura do controle
+    setBits(Array.from(convert(s, DEPTH[depth])).map(function(l){ return P.toBits(l, depth); }).join(""), s.w, depth);
   };
+  // a imagem aberta é convertida de novo; nos outros desenhos os bits ficam iguais e só a leitura muda
+  $("depth").onchange = function(){
+    stopRead(); setDepth(+this.value);
+    var a = $("art").value;
+    if(a === "mine" || a === "blank") $("art").onchange(); else { writeBits(); drawGrid(); }
+  };
+  function pixels(){ return Math.floor(bits.length/depth); }
   $("bits").oninput = function(){
     var clean = this.value.replace(/[^01]/g, "");
     bits = clean.slice(0, LIMIT); $("art").value = "own"; drawGrid();
@@ -630,13 +722,15 @@
   $("bits").onblur = writeBits;
   $("wid").oninput = function(){ wid = +this.value; drawGrid(); };
 
-  function gridPlace(W, H){ return place(wid, Math.max(1, Math.ceil(bits.length/wid)), W, H); }
+  function gridPlace(W, H){ return place(wid, Math.max(1, Math.ceil(pixels()/wid)), W, H); }
   function drawGrid(){
-    var c = canvas($("grid")), g = c.g, n = bits.length, h = Math.ceil(n/wid), r = gridPlace(c.w, c.h), k = r.k;
-    var upto = reading ? reading.n : n, i, x, y;
+    var c = canvas($("grid")), g = c.g, n = pixels(), h = Math.ceil(n/wid), r = gridPlace(c.w, c.h), k = r.k;
+    var upto = reading ? Math.floor(reading.n/depth) : n, i, x, y, f = DEPTH[depth];
+    var table = f.palette || [[0,0,0],[255,255,255]], fill = table.map(P.hex), text = table.map(ink);
+    var val = function(p){ return depth === 1 ? +bits[p] : parseInt(bits.substr(p*depth, depth), 2); };
     for(i=0; i<n; i++){
       x = r.x+(i%wid)*k; y = r.y+Math.floor(i/wid)*k;
-      g.fillStyle = i >= upto ? "#1e222b" : bits[i] === "1" ? "#fff" : "#000";
+      g.fillStyle = i >= upto ? "#1e222b" : fill[val(i)];
       g.fillRect(x, y, k+.3, k+.3);
     }
     if(k >= 5){
@@ -645,29 +739,34 @@
       for(i=0; i<=h; i++){ g.moveTo(r.x, r.y+i*k); g.lineTo(r.x+r.w, r.y+i*k); }
       g.stroke();
     }
-    if(k >= 15){
-      g.font = "600 "+Math.min(15, k*.5)+"px ui-monospace,Consolas,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+    if(k >= 15+(depth-1)*6){
+      g.globalAlpha = depth === 1 ? .55 : 1;
+      g.font = "600 "+Math.min(15, k*(depth === 4 ? .33 : .5))+"px ui-monospace,Consolas,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
       for(i=0; i<upto; i++){
-        g.fillStyle = bits[i] === "1" ? "#777" : "#8a8f99";
-        g.fillText(bits[i], r.x+(i%wid+.5)*k, r.y+(Math.floor(i/wid)+.5)*k);
+        g.fillStyle = text[val(i)];
+        g.fillText(bits.substr(i*depth, depth), r.x+(i%wid+.5)*k, r.y+(Math.floor(i/wid)+.5)*k);
       }
+      g.globalAlpha = 1;
     }
-    if(reading && upto > 0 && upto <= n){ i = upto-1; g.lineWidth = 2; g.strokeStyle = "#6aa6ff"; g.strokeRect(r.x+(i%wid)*k, r.y+Math.floor(i/wid)*k, k, k); }
+    i = reading ? Math.floor((reading.n-1)/depth) : -1; // pixel cujos bits estão chegando
+    if(i >= 0 && i < n){ g.lineWidth = 2; g.strokeStyle = "#6aa6ff"; g.strokeRect(r.x+(i%wid)*k, r.y+Math.floor(i/wid)*k, k, k); }
     $("widVal").textContent = wid+" pixels";
-    var rest = n%wid;
-    $("makeInfo").textContent = !n ? "Digite zeros e uns para começar."
-      : nf(n)+(n === 1 ? " bit = " : " bits = ")+size(Math.ceil(n/8))+" · "+wid+" × "+h+(rest ? " (a última linha ficou incompleta)" : "");
+    var all = bits.length, left = all%depth;
+    $("makeInfo").textContent = !all ? "Digite zeros e uns para começar."
+      : nf(all)+(all === 1 ? " bit = " : " bits = ")+size(Math.ceil(all/8))+" · "+wid+" × "+h+" pixels"
+        +(left ? " (faltam bits no último pixel)" : n%wid ? " (a última linha ficou incompleta)" : "");
     $("read").disabled = !n;
   }
-  // tocar vira o bit; arrastar pinta com o valor do primeiro
+  // com 1 bit, tocar vira o bit e arrastar repete o valor; com mais, pinta com a cor escolhida na paleta
   var brush = null;
   onDrag($("grid"), function(x, y){
     var el = $("grid"), r = gridPlace(el.clientWidth, el.clientHeight);
     var cx = Math.floor((x-r.x)/r.k), cy = Math.floor((y-r.y)/r.k), i = cy*wid+cx;
-    if(cx < 0 || cx >= wid || cy < 0 || i >= bits.length) return;
-    if(brush === null) brush = bits[i] === "1" ? "0" : "1";
-    if(bits[i] === brush) return;
-    bits = bits.slice(0, i)+brush+bits.slice(i+1);
+    if(cx < 0 || cx >= wid || cy < 0 || i >= pixels()) return;
+    var at = i*depth, was = bits.substr(at, depth);
+    if(brush === null) brush = depth > 1 ? P.toBits(ink4, depth) : was === "1" ? "0" : "1";
+    if(was === brush) return;
+    bits = bits.slice(0, at)+brush+bits.slice(at+depth);
     $("art").value = "own"; writeBits(); drawGrid();
   }, function(){ stopRead(); brush = null; });
 
@@ -687,7 +786,7 @@
     if(n > bits.length){ stopRead(); drawGrid(); return; }
     if(n !== reading.n && n > 0){
       reading.n = n;
-      var all = groups(bits), at = n-1+Math.floor((n-1)/8), s = $("playing").children;
+      var all = groups(bits), at = n-1+Math.floor((n-1)/gap()), s = $("playing").children;
       s[0].textContent = all.slice(0, at); s[1].textContent = all[at]; s[2].textContent = all.slice(at+1);
       var box = $("playing"), on = s[1].getBoundingClientRect(), b = box.getBoundingClientRect();
       if(on.bottom > b.bottom-8) box.scrollTop += on.bottom-b.bottom+32;
@@ -725,8 +824,8 @@
   }
 
   // o navegador pode restaurar os controles ao recarregar: começar sempre do mesmo ponto
-  $("sample").value = "beach"; $("res").value = 9; $("fmt").value = "rgb24"; $("art").value = "face";
-  setBits(ART.face[1], ART.face[0]);
+  $("sample").value = "beach"; $("res").value = 9; $("fmt").value = "rgb24"; $("art").value = "face"; $("dots").checked = false;
+  setBits(ART.face[1], ART.face[0], ART.face[2]);
   useSample();
   show("see");
 })();

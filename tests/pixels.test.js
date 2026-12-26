@@ -24,8 +24,8 @@ test("24 bits: ida e volta sem perda para os 256 valores", () => {
   const a = px(...Array.from({length:256}, (_, i) => [i, 255-i, (i*7)&255]));
   assert.deepStrictEqual(P.toRGBA(P.quantize(a, F.rgb24), F.rgb24), a);
 });
-test("todo formato: preto e branco exatos, níveis estáveis e erro máximo de meio degrau", () => {
-  for(const [k, f] of Object.entries(F)){
+test("todo formato sem paleta: preto e branco exatos, níveis estáveis e erro máximo de meio degrau", () => {
+  for(const [k, f] of Object.entries(F).filter(([, f]) => !f.palette)){
     const bw = px([0,0,0], [255,255,255]);
     assert.deepStrictEqual(P.toRGBA(P.quantize(bw, f), f), bw, k);
     const a = px(...Array.from({length:256}, (_, i) => [i,i,i]));
@@ -55,6 +55,42 @@ test("shrink usa cada pixel original exatamente uma vez", () => {
 });
 test("shrink não altera a imagem de origem quando o tamanho é igual", () => {
   const a = px([1,2,3]), b = P.shrink(a, 1, 1, 1, 1); b[0] = 99; assert.strictEqual(a[0], 1);
+});
+test("paletas: tamanho certo, sem cor repetida, e cada cor volta para o próprio número", () => {
+  for(const f of [F.cga2, F.ega4]){
+    assert.strictEqual(f.palette.length, 2**f[0]);
+    const all = px(...f.palette), q = P.quantize(all, f);
+    assert.deepStrictEqual([...q], f.palette.map((_, i) => i));
+    assert.deepStrictEqual(P.toRGBA(q, f), all);
+    f.palette.forEach((c, i) => assert.deepStrictEqual(P.color(q, i, f), c));
+  }
+});
+test("CGA: 00 preto, 01 ciano, 10 magenta, 11 branco", () => {
+  assert.deepStrictEqual(F.cga2.palette.map(P.hex), ["#000000","#55FFFF","#FF55FF","#FFFFFF"]);
+  assert.deepStrictEqual([...P.quantize(px([10,5,0],[60,200,220],[220,40,200],[240,250,245]), F.cga2)], [0,1,2,3]);
+});
+test("EGA: as 16 cores padrão, com o marrom no 6", () => {
+  assert.strictEqual(P.hex(F.ega4.palette[6]), "#AA5500");
+  assert.strictEqual(P.hex(F.ega4.palette[12]), "#FF5555");
+});
+test("pontilhado em 1 bit preserva o brilho médio; sem ele, o cinza some", () => {
+  for(const v of [40, 100, 128, 200]){
+    const a = px(...Array(64*64).fill([v,v,v]));
+    const mean = q => 255*q.reduce((s, x) => s+x, 0)/q.length;
+    assert(Math.abs(mean(P.quantize(a, F.gray1, 64))-v) < 3, "cinza "+v);
+    assert([0,255].includes(mean(P.quantize(a, F.gray1))));
+  }
+});
+test("pontilhado não mexe em cores que já existem no formato", () => {
+  for(const f of [F.cga2, F.ega4]){
+    const a = px(...Array.from({length:64}, (_, i) => f.palette[(i*7)%f.palette.length]));
+    assert.deepStrictEqual(P.quantize(a, f, 8), P.quantize(a, f));
+  }
+});
+test("pontilhado não vaza de uma borda para a outra", () => {
+  const w = 9, a = px(...Array.from({length:w*9}, (_, i) => i%w === w-1 ? [120,120,120] : i%w < 4 ? [0,0,0] : [120,120,120]));
+  const q = P.quantize(a, F.gray1, w);
+  for(let y=0; y<9; y++) for(let x=0; x<2; x++) assert.strictEqual(q[y*w+x], 0, x+","+y);
 });
 test("binário e hexadecimal", () => {
   assert.strictEqual(P.toBits(65, 8), "01000001");

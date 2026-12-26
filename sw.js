@@ -2,7 +2,7 @@
 // Rede primeiro (todos pegam sempre a versão publicada); cache se a rede falhar ou demorar.
 "use strict";
 var PREFIX = "imagem-em-bits-"; // o domínio github.io é dividido com outros projetos: só mexer nos nossos caches
-var CACHE = PREFIX + "v1";
+var CACHE = PREFIX + "v2";
 var ASSETS = ["./", "./index.html", "./pixels.js"];
 var TIMEOUT_MS = 3000;
 
